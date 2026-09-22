@@ -1,10 +1,19 @@
 # Style guide: the "Validation performed" PR section
 
-How to compose the `# Validation performed` section of a PR description. Reference examples: y-scope/clp#2408, y-scope/spider#384, y-scope/clp#2418.
+How to compose the `# Validation performed` section of a PR description. Reference examples: y-scope/spider#485, y-scope/clp#2418, and y-scope/clp#2479 (full E2E chains); y-scope/clp#2408 and y-scope/spider#384 (per-component checks); y-scope/clp#2510 and y-scope/spider#452 (render-equivalence and trivial-change forms).
 
 ## Core principle
 
 The section is **evidence, not narrative**. Write it as numbered steps of `command → Expected: <literal output>`.
+
+## Calibrate the section to the change
+
+Match the evidence to what the change can actually break. Four tiers, all seen in the merged PRs:
+
+- **Trivial / fully CI-covered** (metadata bumps, scaffolding, doc-only). One or two sentences naming the change class and the CI gate that already guards it — do not stage a manual run. E.g. "No manual validation was performed. The change is metadata-only; the `spider-helm` `ct lint` job validates the version bump on every PR" (#452); "Doc-only change, no validation performed" (#2457); "`task docs:site` builds with no warnings" (#2493); "Added a unit test covering both scenarios; all CI passes" (#397).
+- **Render-only** (a chart/template change that must not alter output). Lead with a render-equivalence check — `helm template` byte-identical before and after (#2510 step 1, #2492 step 1, #420) — then show only the deltas the change is meant to produce.
+- **Fix** (show the failure, then the fix). Reproduce the broken state (error text / failing row), then the same run passing after the change; the contrast *is* the proof (#2434 before/after `compression_jobs` row; #386 before/after CI-run links).
+- **Feature / integration** (the full treatment this guide describes). Environment-as-facts, the configuration under review, and a command→output evidence chain named after the claim it proves (#2418, #2479, #485).
 
 ## Audience split: PR section vs. replay doc
 
@@ -53,9 +62,17 @@ The PR section is for the **reviewer** to audit the integration/configuration un
 ### Formatting
 
 - **One line per sentence-flow, everywhere.** All prose — intro paragraphs, step descriptions, `Expected:` texts, callout bodies — is written as single unwrapped lines, the same way `> [!IMPORTANT]`/`> [!NOTE]` callouts are written. Never hard-wrap prose mid-sentence at a fixed column; let the renderer wrap. Line breaks inside fenced code blocks are fine (they're commands/output, not prose).
-- No screenshots when text output suffices; no prose paragraphs where a command plus its output works.
+- No screenshots when text output suffices; no prose paragraphs where a command plus its output works. Exception: for a UI/visual change the rendered result *is* the claim — a screenshot is the evidence (the WebUI PRs #2350, #2331); give it a one-line lead-in and, where it adds signal, the underlying data too (e.g. the exported JSONL).
 - Keep the section self-contained — never reference local files, private notes, or conversation context a reviewer can't see.
 - When editing an existing PR description, fetch the live body first and apply minimal diffs — never overwrite from a stale local draft (this clobbers the author's manual edits).
+
+## Recurring idioms
+
+- **Inline expected values.** For a command whose output is one count/string, append `# -> <value>` instead of a separate Expected block — `grep -c 'SPIDER_.*RESOURCE_GROUP' ...   # -> 0` (#485, #2510).
+- **Render-equivalence.** For chart changes, prove "no unintended render change" with a before/after `helm template` diff and state the result as byte-identical (#2510, #2492, #415 step 2).
+- **CI-run links as evidence.** For CI/workflow changes, link the actual green run (and, for a fix, the prior red run) rather than describing it (#386, #413).
+- **Fork-based validation.** When the real registry/publish/infra doesn't exist yet, run the identical flow on your fork, disclose it in a `> [!NOTE]`, and link the run/artifact (#413, #376).
+- **Annotated output.** Interpret rows with inline comments inside the output block instead of a following paragraph — `| 1 | NULL |   (EM 1 = general pool)` (#485).
 
 ## Worked example
 
