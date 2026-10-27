@@ -16,6 +16,7 @@ Examples from y-scope/clp#2618:
 
 - Write every comment and doc for a reader who sees only the current file and knows nothing about its history or the PR.
 - Describe what the code or value is or does, its constraints, and non-obvious reasons. Never describe what it used to be or what changed.
+- Don't write a comment that restates the code next to it. If the reader can see it from the code, delete the comment.
 - User docs explain how to use the feature in general. Don't assume the reader has an existing deployment to migrate.
 - History and migration belong in the commit message, the PR description, or release notes. (An error message aimed at old config, such as a migration guard, is fine.)
 - Match the file's existing comment style.
@@ -26,7 +27,7 @@ Red flags: "instead of", "moved to", "now", "no longer", "replaces", "is set by 
 
 Before finishing, reread every added comment and doc line and ask: if this were the file's first commit, would this line still make sense and add information? If not, rewrite or delete it.
 
-For example, the fixed comments in y-scope/clp#2618 describe each value on its own:
+For example, y-scope/clp#2618 ended up with one comment that says what the value means, and none on `storage: {}` or on the Spider worker volume extras, because those comments only restated the code:
 
 ```yaml
 global:
@@ -35,6 +36,5 @@ global:
 
 clpConfig:
   archive_output:
-    # S3 storage settings (`s3_config`), used when `global.archiveOutputStorageType` is "s3".
     storage: {}
 ```
