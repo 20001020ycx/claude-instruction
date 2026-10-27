@@ -59,6 +59,7 @@ When the change defines behavior across cases, list them as a tight bullet matri
 - **One line per sentence-flow; never hard-wrap prose** — the Description is typed into GitHub's form, not linted at 100 chars. See [[convention.md]] (the PR-descriptions section).
 - Write in the first-person plural / `This PR ...`; use imperative for what the change does.
 - **Don't restate the diff line by line.** Describe intent and shape; link to specific files or lines only when they anchor a point.
+- **Leave out trivial changes.** Version bumps (the chart `version`, a dependency's `dev.N`) and other simple, mechanical edits are visible in the diff; don't list them. Mention one only when the reviewer must act on it, e.g. a blocker such as an unpublished dependency version.
 - Leave the template's `# Checklist` and HTML comments in place, and fill the Description above them. Never hand-write the `## Summary by CodeRabbit` block — it is auto-generated.
 
 ## Worked examples
