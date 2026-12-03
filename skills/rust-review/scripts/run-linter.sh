@@ -54,7 +54,9 @@ fi
 
 args=(--rule "${rule}" --diff "${diff}" --format text)
 if [[ "$(python3 "${lib}" get "${meta}" linter.include_tests)" == true ]]; then
-    args+=(--include-tests)
+    args+=(--no-skip-tests)
+else
+    args+=(--skip-tests)
 fi
 
 status=0

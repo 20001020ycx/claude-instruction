@@ -63,15 +63,23 @@ You should add docstrings for every function with the following format:
 ///
 /// # Errors
 ///
-/// Returns an error if:
+/// ## Returned directly
 ///
-/// * Error enum 1 that this function directly returns (with explanation of the error).
-///   * The first situation, if multiple
-///   * The second situation, if multiple
-/// * Error enum 2 that this function directly returns (with explanation of the error).
-/// * ...
-/// * Forwards [`func`]'s return values on failure (don't need to explain the error, but need to
-///   document every function whose return errors are forwarded using `?`).
+/// * [`Error::Variant1`] if <condition>.
+/// * [`Error::Variant2`] if:
+///   * <the first condition>; or
+///   * <the second condition>.
+/// * [`OtherError::Variant`], as [`Error`], if <condition>.
+/// * [`Error`] returned from `build_error` if <condition>.
+///
+/// ## Forwarded from calls
+///
+/// * [`func`]'s errors.
+/// * [`Type::method`]'s errors, as [`Error::Variant3`].
+///
+/// ## Forwarded from values
+///
+/// * <The value>'s errors.
 ///
 /// # Panics
 ///
@@ -79,6 +87,59 @@ You should add docstrings for every function with the following format:
 ```
 
 You should always use [`symbol`] when referring to a valid symbol in the code.
+
+The `# Errors` section has up to three subsections, in this order. Leave out a subsection that has
+nothing to list:
+
+* `## Returned directly`: one bullet per error that the function builds itself,
+  ``* [`E::V`] if ..``. Name the error by its outermost constructor, such as ``[`Error::Db`]`` for
+  `Err(Error::Db(DbError::Locked))`. List several conditions of one error as sub-bullets.
+  * Add ``, as [`E`]`` only when the error is explicitly converted, with `.into()`, `From::from` or
+    `Box::new`. The target is the function's error type or one of its variants. A conversion
+    through `?` takes no `as`.
+  * When a callable parameter or a function declared in another file builds the error, name the
+    error's type and the builder: ``* [`Error`] returned from `not_found` if ..`` for a parameter,
+    as a code span, and ``* [`Error`] returned from [`errors::not_found`] if ..`` for a function, as
+    a link.
+* `## Forwarded from calls`: one bullet per function whose errors the function returns, through
+  `?`, a tail call or a `return`: ``* [`f`]'s errors.`` Qualify a method with its type, such as
+  ``[`Store::insert`]`` for `self.store.insert(..)`, and write a callable parameter as a code span,
+  such as ``* `read`'s errors.``
+  * Add ``, as [`E::V`]`` only when every forward of that function maps its errors into exactly one
+    target, such as `.map_err(Error::Io)`. A function forwarded both unmapped and mapped, or mapped
+    into more than one target, takes no `as`.
+  * List the bullets without `as` before the bullets with `as`.
+* `## Forwarded from values`: the errors of values that the linter can't attribute to a call, such
+  as `res?` on a variable or a parameter. Confirm each such statement with
+  `// yscope-linter: allow(errors-doc-opaque): <reason>`, and describe its errors here.
+
+In an `anyhow` function, no bullet takes an `as` clause. ``[`anyhow::Error`] if ..`` documents the
+errors that the function builds with `bail!`, `ensure!` or `anyhow!`, and a call under
+`.context(..)` still needs its `Forwarded from calls` bullet.
+
+Rules of thumb:
+
+* Write each section from the function's body. Keep an existing condition when it's still right.
+* Free text after a bullet isn't checked. Use it for what the format can't say, such as the
+  variants that a mapper picks between, the `None` case of an `Option` under `.context(..)`, or a
+  `#[from]` conversion through `?`:
+  ``* [`Store::insert`]'s errors, which become [`Error::Db`] through `#[from]`.`` It must not start
+  with `, as [` or `returned from`, which are read as clauses.
+* Pass a fn path, such as `XClient::new`, instead of a closure that only forwards its arguments,
+  such as `|channel| XClient::new(channel)`.
+* Declare a closure's return type, such as `|| -> HookContext { HookContext::job(job_id) }`, when
+  the linter can't tell whether the closure can fail.
+* A statement-level `// yscope-linter: allow(errors-doc): <reason>` is a last resort, for code that
+  the linter misreads, such as a call that replaces the errors of the closure it's given. The
+  reason says why.
+* A function that can't fail (no return type, `()` or `!`) has no `# Errors` section.
+
+`yscope-linter`'s `errors-doc` and `errors-doc-opaque` rules are the source of truth: run
+`cargo yscope-linter` and follow its messages. See:
+
+* [`errors-doc`](https://github.com/y-scope/yscope-linter/blob/main/docs/rules/errors-doc.md)
+* [`errors-doc-opaque`](https://github.com/y-scope/yscope-linter/blob/main/docs/rules/errors-doc-opaque.md)
+* [Suppression comments](https://github.com/y-scope/yscope-linter/blob/main/docs/suppression.md)
 
 Examples:
 
@@ -100,13 +161,16 @@ Examples:
     ///
     /// # Errors
     ///
-    /// Returns an error if:
+    /// ## Returned directly
     ///
     /// * [`Error::InternalError`] if a job ID collision is detected (which is unlikely in
     ///   practice).
     /// * [`Error::PrefixConflict`] if the given key prefix conflicts with an existing job's prefix.
-    /// * Forwards [`ValidatedSqsListenerConfig::validate_and_create`]'s return values on failure.
-    /// * Forwards [`ClpIngestionState::start`]'s return values on failure.
+    ///
+    /// ## Forwarded from calls
+    ///
+    /// * [`ValidatedSqsListenerConfig::validate_and_create`]'s errors.
+    /// * [`ClpIngestionState::start`]'s errors.
     async fn create_s3_ingestion_job_instance(
         &self,
         ingestion_job_context: ClpIngestionJobContext,
@@ -126,10 +190,13 @@ Examples:
     ///
     /// # Errors
     ///
-    /// Returns an error if:
+    /// ## Returned directly
     ///
     /// * [`anyhow::Error`] if the logs input type in the CLP configuration is unsupported.
-    /// * Forwards [`ClpDbIngestionConnector::connect`]'s return values on failure.
+    ///
+    /// ## Forwarded from calls
+    ///
+    /// * [`ClpDbIngestionConnector::connect`]'s errors.
     ///
     /// # Panics
     ///
@@ -152,9 +219,9 @@ Additional docstring rules:
 * Only add a `# Parameters` section in **trait declarations**. Do not add it to trait
   implementations or regular functions -- the parameter names and types should be self-documenting.
 * Always leave a **blank line** before a docstring block comment (i.e., before `///`).
-* Forwarded error documentation must name the **exact function** being forwarded. For example, use
-  `Forwards [`sqlx::query::Query::fetch_optional`]'s return values on failure.` not a generic
-  `Forwards sqlx error`. Be careful to use the correct function name.
+* A `Forwarded from calls` bullet must name the **exact function** being forwarded. For example,
+  use ``* [`sqlx::query::Query::fetch_optional`]'s errors.``, not a generic `* sqlx errors.`. Be
+  careful to use the correct function name.
 * When error variants are removed or code paths that produce certain errors are deleted, **remove the
   dead error enum variants** as well.
 * Document in `# Panics` only the panics that the function itself raises, e.g., with an `expect`,

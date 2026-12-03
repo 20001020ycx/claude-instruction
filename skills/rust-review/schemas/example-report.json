@@ -33,7 +33,7 @@
         48
       ],
       "in_diff": true,
-      "suggestion": "Replace the variant bullets with \"* Forwards [`JobClient::submit_job`]'s return values on failure.\"",
+      "suggestion": "Replace the `## Returned directly` subsection with `## Forwarded from calls` and the bullet \"* [`JobClient::submit_job`]'s errors.\"",
       "diff": null
     },
     {

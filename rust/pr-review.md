@@ -317,18 +317,34 @@ contract documents the parameter semantics).
 Any function with type parameters must have a `# Type Parameters` section listing each one. Easy to
 forget after refactoring a function from `pub fn new(...)` to `pub fn create<T1, T2>(...)`.
 
-### `Forwards [\`func\`]` must name the exact function
+### Checking `# Errors`
 
-* The named function must be the actual call site reached via `?`, not a generic placeholder
-  ("the relevant job-state guard errors", "sqlx errors").
-* Don't use `Forwards [\`Error::Variant\`]` for errors this function constructs and returns
-  directly. Use `* [\`Error::Variant\`] if <condition>.` for direct errors; reserve `Forwards` for
-  errors propagated via `?`.
-* When a function is refactored to delegate to helpers, rewrite `# Errors` to forward each helper
-  (e.g., `Forwards [\`Self::create_regular_task_instance\`]'s return values on failure.`) instead
-  of re-listing every leaf error.
-* Watch for placeholder names left over from a refactor (e.g., `Self::run_gc_cycle_at_claude_version`
-  when the function is `run_gc_cycle_at`). These are signs of incomplete cleanup.
+`yscope-linter`'s `errors-doc` and `errors-doc-opaque` rules check the `# Errors` format of
+`coding-style.md`. The linter is still being stabilized, so validate it by hand:
+
+1. **Trace both directions against the fn body.** Check each bullet against the code that produces
+   it, and each `?`, `Err(..)`, `return` and closure exit against a bullet. Report any disagreement
+   with the linter in either direction (a missing or stale bullet that it didn't report, or a
+   finding that the code doesn't support), and say which side is right. A wrong linter verdict also
+   warrants an issue on [y-scope/yscope-linter](https://github.com/y-scope/yscope-linter/issues).
+2. **Check what the linter can't:**
+   * conditions (`if ..`) that are still true;
+   * claims in free text, which the linter doesn't read;
+   * the reason of each `allow(errors-doc-opaque)` and `allow(errors-doc)`, and whether it's still
+     needed;
+   * the `# Errors` sections of fns whose return type the linter skips, such as `Option`, an alias
+     that doesn't end with `Result`, or `Poll`.
+3. **Spend more time where the linter is weakest:**
+   * `select!` arms, macros, `timeout(..)` / `block_on(..)` and spawned tasks;
+   * closures passed to calls, and mappers with several results;
+   * anyhow `.context(..)` on `Option` chains;
+   * builders from another file.
+4. **Name the linter version** (commit or tag) that the review ran with.
+5. **Watch for refactor leftovers.** When a fn is refactored to delegate to helpers, its `# Errors`
+   should forward each helper (``* [`Self::create_regular_task_instance`]'s errors.``) instead of
+   re-listing their leaf errors. Placeholder names left over from a refactor (such as
+   `Self::run_gc_cycle_at_claude_version` when the fn is `run_gc_cycle_at`) are signs of incomplete
+   cleanup.
 
 ### Stale docstring sections
 
@@ -509,7 +525,8 @@ to. The following are some guidelines:
    * Boolean returns worded as "Whether ... on success."?
    * No `# Parameters` outside trait declarations?
    * `# Type Parameters` present whenever type parameters exist?
-   * `Forwards [\`func\`]` names the exact function (not generic prose); not used for direct errors?
+   * `# Errors` in the `coding-style.md` format, and checked by hand against the body as
+     "Checking `# Errors`" asks, not only by the linter?
    * No stale references to deleted methods or placeholder names?
    * Blank line before every `///` block?
 3. **Error handling**: No `unwrap`? `expect` messages descriptive? No silently-swallowed `Err` arms?

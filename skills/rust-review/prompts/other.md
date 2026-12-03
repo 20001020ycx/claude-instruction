@@ -15,9 +15,10 @@ You own (open them through `meta.json` → `guides`):
   `## Common Review Checks`.
 
 Leave these to other agents: the `coding-practice/` rule sets (rule IDs such as `ERR-4`), tests,
-the completeness of `# Errors` bullets (`errors-doc`) and comment line filling
-(`comment-greedy-wrap`). Do check the rest of each docstring: sections, wording, `# Returns`,
-`# Panics`, `# Type Parameters`, links, staleness and the format of the `# Errors` section.
+the completeness of `# Errors` bullets (`errors-doc`, including "Checking `# Errors`" in
+`pr-review.md`) and comment line filling (`comment-greedy-wrap`). Do check the rest of each
+docstring: sections, wording, `# Returns`, `# Panics`, `# Type Parameters`, links, staleness and the
+format of the `# Errors` section.
 
 ## Steps
 

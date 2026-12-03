@@ -6,14 +6,18 @@
       "errors-doc",
       "symbol-order",
       "type-params-doc",
-      "trait-params-doc"
+      "trait-params-doc",
+      "errors-doc-opaque",
+      "tuple-returns-doc"
     ],
     "double_check": [
       "comment-greedy-wrap",
       "errors-doc",
       "symbol-order",
       "type-params-doc",
-      "trait-params-doc"
+      "trait-params-doc",
+      "errors-doc-opaque",
+      "tuple-returns-doc"
     ],
     "include_tests": false,
     "rule_doc_url": "https://raw.githubusercontent.com/y-scope/yscope-linter/main/docs/rules/{rule}.md"

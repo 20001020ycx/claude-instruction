@@ -34,9 +34,19 @@ Parameters:
    linter would check with `--diff`:
    - `comment-greedy-wrap`: every `//`, `///` and `//!` comment paragraph that has a changed line.
      Apply the fit test from the documentation to each line, counting columns exactly.
-   - `errors-doc`: every fn that has a changed line anywhere in its body or docstring. Work out the
-     errors it returns directly and the functions whose errors it forwards, and compare them with
-     its `# Errors` section, both ways (missing and stale bullets), plus the section format.
+   - `errors-doc`: every fn that has a changed line anywhere in its body or docstring, as
+     "Checking `# Errors`" in `pr-review.md` asks:
+     - Trace both directions against the body: each bullet against the code that produces it, and
+       each `?`, `Err(..)`, `return` and closure exit against a bullet, plus the section format. A
+       missing or stale bullet that the linter didn't report is a finding (step 6); a diagnostic
+       that the code doesn't support is a false positive (step 4).
+     - Check what the linter can't: conditions (`if ..`) that are still true, claims in free text,
+       the reason of each `allow(errors-doc-opaque)` and `allow(errors-doc)` and whether it's
+       still needed, and the sections of fns whose return type the linter skips (`Option`, an
+       alias that doesn't end with `Result`, `Poll`).
+     - Spend more time where the linter is weakest: `select!` arms, macros, `timeout(..)` /
+       `block_on(..)`, spawned tasks, closures passed to calls, mappers with several results,
+       anyhow `.context(..)` on `Option` chains, and builders from another file.
    - Any other rule: the code its documentation says it checks.
 
    Skip `#[test]` fns and `#[cfg(test)]` modules for `errors-doc` unless `linter.include_tests` is

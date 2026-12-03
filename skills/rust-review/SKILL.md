@@ -28,8 +28,8 @@ review, or pass `--repo <dir>` to `setup.sh`.
 - `linter.double_check`: the rules that also get a manual review against their documentation
   (default: all of them, as the linter is in beta). Every other rule in `linter.rules` gets a
   linter-only run whose diagnostics become findings without review.
-- `linter.include_tests`: pass `--include-tests` to the linter (checks `#[test]` fns and
-  `#[cfg(test)]` modules in `errors-doc`).
+- `linter.include_tests`: pass `--no-skip-tests` to the linter instead of `--skip-tests`, which
+  checks `#[test]` fns and `#[cfg(test)]` modules too.
 - `linter.rule_doc_url`: where to download each rule's documentation; `{rule}` is the rule ID.
 
 ## Step 1: Set up the bundle
