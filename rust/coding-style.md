@@ -63,15 +63,23 @@ You should add docstrings for every function with the following format:
 ///
 /// # Errors
 ///
-/// Returns an error if:
+/// ## Returned directly
 ///
-/// * Error enum 1 that this function directly returns (with explanation of the error).
-///   * The first situation, if multiple
-///   * The second situation, if multiple
-/// * Error enum 2 that this function directly returns (with explanation of the error).
-/// * ...
-/// * Forwards [`func`]'s return values on failure (don't need to explain the error, but need to
-///   document every function whose return errors are forwarded using `?`).
+/// * [`Error::Variant1`] if <condition>.
+/// * [`Error::Variant2`] if:
+///   * <the first condition>; or
+///   * <the second condition>.
+/// * [`OtherError::Variant`], as [`Error`], if <condition>.
+/// * [`Error`] returned from `build_error` if <condition>.
+///
+/// ## Forwarded from calls
+///
+/// * [`func`]'s errors.
+/// * [`Type::method`]'s errors, as [`Error::Variant3`].
+///
+/// ## Forwarded from values
+///
+/// * <The value>'s errors.
 ///
 /// # Panics
 ///
@@ -79,6 +87,59 @@ You should add docstrings for every function with the following format:
 ```
 
 You should always use [`symbol`] when referring to a valid symbol in the code.
+
+The `# Errors` section has up to three subsections, in this order. Leave out a subsection that has
+nothing to list:
+
+* `## Returned directly`: one bullet per error that the function builds itself,
+  ``* [`E::V`] if ..``. Name the error by its outermost constructor, such as ``[`Error::Db`]`` for
+  `Err(Error::Db(DbError::Locked))`. List several conditions of one error as sub-bullets.
+  * Add ``, as [`E`]`` only when the error is explicitly converted, with `.into()`, `From::from` or
+    `Box::new`. The target is the function's error type or one of its variants. A conversion
+    through `?` takes no `as`.
+  * When a callable parameter or a function declared in another file builds the error, name the
+    error's type and the builder: ``* [`Error`] returned from `not_found` if ..`` for a parameter,
+    as a code span, and ``* [`Error`] returned from [`errors::not_found`] if ..`` for a function, as
+    a link.
+* `## Forwarded from calls`: one bullet per function whose errors the function returns, through
+  `?`, a tail call or a `return`: ``* [`f`]'s errors.`` Qualify a method with its type, such as
+  ``[`Store::insert`]`` for `self.store.insert(..)`, and write a callable parameter as a code span,
+  such as ``* `read`'s errors.``
+  * Add ``, as [`E::V`]`` only when every forward of that function maps its errors into exactly one
+    target, such as `.map_err(Error::Io)`. A function forwarded both unmapped and mapped, or mapped
+    into more than one target, takes no `as`.
+  * List the bullets without `as` before the bullets with `as`.
+* `## Forwarded from values`: the errors of values that the linter can't attribute to a call, such
+  as `res?` on a variable or a parameter. Confirm each such statement with
+  `// yscope-linter: allow(errors-doc-opaque): <reason>`, and describe its errors here.
+
+In an `anyhow` function, no bullet takes an `as` clause. ``[`anyhow::Error`] if ..`` documents the
+errors that the function builds with `bail!`, `ensure!` or `anyhow!`, and a call under
+`.context(..)` still needs its `Forwarded from calls` bullet.
+
+Rules of thumb:
+
+* Write each section from the function's body. Keep an existing condition when it's still right.
+* Free text after a bullet isn't checked. Use it for what the format can't say, such as the
+  variants that a mapper picks between, the `None` case of an `Option` under `.context(..)`, or a
+  `#[from]` conversion through `?`:
+  ``* [`Store::insert`]'s errors, which become [`Error::Db`] through `#[from]`.`` It must not start
+  with `, as [` or `returned from`, which are read as clauses.
+* Pass a fn path, such as `XClient::new`, instead of a closure that only forwards its arguments,
+  such as `|channel| XClient::new(channel)`.
+* Declare a closure's return type, such as `|| -> HookContext { HookContext::job(job_id) }`, when
+  the linter can't tell whether the closure can fail.
+* A statement-level `// yscope-linter: allow(errors-doc): <reason>` is a last resort, for code that
+  the linter misreads, such as a call that replaces the errors of the closure it's given. The
+  reason says why.
+* A function that can't fail (no return type, `()` or `!`) has no `# Errors` section.
+
+`yscope-linter`'s `errors-doc` and `errors-doc-opaque` rules are the source of truth: run
+`cargo yscope-linter` and follow its messages. See:
+
+* [`errors-doc`](https://github.com/y-scope/yscope-linter/blob/main/docs/rules/errors-doc.md)
+* [`errors-doc-opaque`](https://github.com/y-scope/yscope-linter/blob/main/docs/rules/errors-doc-opaque.md)
+* [Suppression comments](https://github.com/y-scope/yscope-linter/blob/main/docs/suppression.md)
 
 Examples:
 
@@ -100,13 +161,16 @@ Examples:
     ///
     /// # Errors
     ///
-    /// Returns an error if:
+    /// ## Returned directly
     ///
     /// * [`Error::InternalError`] if a job ID collision is detected (which is unlikely in
     ///   practice).
     /// * [`Error::PrefixConflict`] if the given key prefix conflicts with an existing job's prefix.
-    /// * Forwards [`ValidatedSqsListenerConfig::validate_and_create`]'s return values on failure.
-    /// * Forwards [`ClpIngestionState::start`]'s return values on failure.
+    ///
+    /// ## Forwarded from calls
+    ///
+    /// * [`ValidatedSqsListenerConfig::validate_and_create`]'s errors.
+    /// * [`ClpIngestionState::start`]'s errors.
     async fn create_s3_ingestion_job_instance(
         &self,
         ingestion_job_context: ClpIngestionJobContext,
@@ -126,10 +190,13 @@ Examples:
     ///
     /// # Errors
     ///
-    /// Returns an error if:
+    /// ## Returned directly
     ///
     /// * [`anyhow::Error`] if the logs input type in the CLP configuration is unsupported.
-    /// * Forwards [`ClpDbIngestionConnector::connect`]'s return values on failure.
+    ///
+    /// ## Forwarded from calls
+    ///
+    /// * [`ClpDbIngestionConnector::connect`]'s errors.
     ///
     /// # Panics
     ///
@@ -152,11 +219,27 @@ Additional docstring rules:
 * Only add a `# Parameters` section in **trait declarations**. Do not add it to trait
   implementations or regular functions -- the parameter names and types should be self-documenting.
 * Always leave a **blank line** before a docstring block comment (i.e., before `///`).
-* Forwarded error documentation must name the **exact function** being forwarded. For example, use
-  `Forwards [`sqlx::query::Query::fetch_optional`]'s return values on failure.` not a generic
-  `Forwards sqlx error`. Be careful to use the correct function name.
+* A `Forwarded from calls` bullet must name the **exact function** being forwarded. For example,
+  use ``* [`sqlx::query::Query::fetch_optional`]'s errors.``, not a generic `* sqlx errors.`. Be
+  careful to use the correct function name.
 * When error variants are removed or code paths that produce certain errors are deleted, **remove the
   dead error enum variants** as well.
+* Document in `# Panics` only the panics that the function itself raises, e.g., with an `expect`,
+  `panic!`, or `assert!` in its own body. Don't document a panic that only a callee may raise:
+  unlike errors, panics aren't forwarded, so never write `Panics if [`func`] panics.`
+* Document a tuple return value as a bulleted list of its elements, in order, not as a
+  `(name, name)` pattern:
+
+  ```rust
+  /// # Returns
+  ///
+  /// A tuple containing:
+  ///
+  /// * The task graph.
+  /// * The job inputs.
+  /// * The compressed serializations.
+  pub fn into_parts(self) -> (TaskGraph, TaskGraphInput, ValidatedCompressedJobSubmission)
+  ```
 
 # Comments
 
@@ -225,6 +308,48 @@ We use long descriptive names for generic type parameters, instead of single let
   * We prefer to put type constraints in the type parameter, for example, `CacheType: Cache` instead
     of `CacheType` with a `where CacheType: Cache` clause.
 
+## Rename a function once its behaviour narrows
+
+When a function stops branching -- a get-or-create that becomes a create, a fallible call that
+becomes infallible -- the old name describes behaviour it no longer has. Rename it to state the
+single thing it now does, for example `activate_group` -> `create_and_activate_group`.
+
+# API design
+
+* A function whose first parameter is `&T` or `&mut T` belongs on `T` as a method. A free function
+  taking a type as its first argument is a method written in the wrong place.
+* Constructors are associated functions on the type they construct, including variant constructors:
+  `Fixture::new_special()` rather than a free `new_special_fixture()`.
+* Do not take a parameter that can be derived from state the receiver already holds. A count, a
+  length, or an index range the callee can read for itself is an argument that can disagree with
+  reality.
+* Use named fields over positional tuples for state that carries meaning, and return keyed
+  collections rather than positional ones. A tuple, or a `Vec` indexed by position, encodes
+  assumptions -- ordering, density, known length -- that the surrounding code does not guarantee,
+  and forces every call site to remember what each position means. Prefer
+  `HashMap<ResourceGroupId, usize>` over a `Vec<usize>` whose index is implicitly a resource group.
+* Don't define tuple structs, including single-field newtypes. Give every field a name, after its
+  type:
+
+  ```rust
+  // Good
+  pub struct ValidatedCompressedJobSubmission {
+      compressed_job_submission: CompressedJobSubmission,
+  }
+
+  // Bad: tuple struct
+  pub struct ValidatedCompressedJobSubmission(CompressedJobSubmission);
+  ```
+
+## Assert preconditions instead of tolerating them
+
+A branch that quietly handles a state the caller should never produce hides misuse. Replace it with
+an assertion so that the misuse is loud.
+
+Check every call site before doing so: a tolerated branch is sometimes load-bearing somewhere else,
+and finding out which is the point of the exercise. If the branch is dead everywhere, the assertion
+documents an invariant; if it is live, the tolerance was the feature.
+
 # Dependencies
 
 Dependencies are specified inside `Cargo.toml` with the requirements:
@@ -278,6 +403,41 @@ fn submit(ids: Vec<u64>) {
     ...
 }
 ```
+
+## Take ownership when the value mustn't be used afterwards
+
+If calling a method ends the value's useful life -- it finishes, commits, cancels, disarms, sends or
+converts the value -- take `self` by value instead of `&mut self`. The compiler then rejects any use
+afterwards, including a second call, so the method doesn't need a runtime check or a flag for "has
+this already happened?", and its docs don't need to say "only call this once".
+
+```rust
+// Bad: `&mut self` lets the caller disarm and then request, or request twice, so the type has to
+// track and tolerate it at run time.
+impl CancellationGuard {
+    fn disarm(&mut self) { ... }
+    fn request(&mut self) { ... }
+}
+
+// Good: each consumes the guard; a second call doesn't compile.
+impl CancellationGuard {
+    fn disarm(mut self) { ... }
+    async fn cancel(mut self) { ... }
+}
+```
+
+* **Keep the state the `Drop` impl needs in an `Option`**, and `take()` it in the consuming method.
+  Rust doesn't let you move a field out of a type that implements `Drop`, and the `Drop` impl still
+  runs when the consuming method returns, so it must find nothing left to do. The `Option` is an
+  implementation detail: it never appears in the type's API.
+* **Don't use `std::mem::forget(self)` to skip `Drop`.** It leaks every field, including the `Arc`s,
+  connections and futures they own. Use it only for a value that owns nothing, and prefer the
+  `Option` even then. `ManuallyDrop` needs `unsafe` to get the field out; don't reach for it to
+  avoid an `Option`.
+* **Prefer an `async fn` taking `self` to spawning from a `&mut self` method** when the caller is
+  already async: await the work directly, and keep spawning for `Drop`, which can't await.
+* **The same applies to builders and handles** whose terminal method (`build`, `finish`, `commit`,
+  `into_*`) leaves nothing useful behind.
 
 ## Use `&str` for read-only string access
 
@@ -391,6 +551,51 @@ pub struct SomeConfig {
 
 # Testing
 
+## What deserves a unit test
+
+Test the logic the code owns, not behavior that the compiler, `serde`, or a third-party library
+already guarantees.
+
+* **Don't test derived or declarative behavior.** A test that only re-checks what a derive or an
+  attribute declares adds no coverage and just repeats the literal from the code. For example:
+  * field names and round-trips of a `#[derive(Serialize, Deserialize)]` type;
+  * `#[serde(rename = ...)]` / `#[serde(tag = ...)]` strings, and an unknown tag being rejected;
+  * a required field being rejected when it's missing;
+  * `skip_serializing_if`, `default`, and similar attributes doing what serde documents.
+
+  If an attribute exists for a non-obvious reason (e.g., an external consumer rejects `null`),
+  explain it with a short *why* comment on the attribute instead of a test.
+* **Don't test third-party behavior.** For example, don't test that the AWS SDK's profile provider
+  reads a credentials file. Test only the decision the code makes before handing off to the
+  library.
+* **Do test hand-written logic:** validation rules, hand-written conversions (`From`/`TryFrom`
+  impls that map fields), selection logic (which `match` arm produces what), and hand-written serde
+  behavior (`try_from`/`with` adapters, custom `Deserialize` impls).
+* **Test a behavior once, where it's defined.** If a type owns a custom behavior (e.g., a newtype
+  that validates on deserialization, or a generic `#[serde(with = ...)]` adapter), its tests live
+  in that type's module. Don't repeat them for every struct that embeds the type.
+* **Don't add test-only seams to production code.** Don't add parameters or private `*_with_config`
+  variants that exist only so a test can inject state. If a behavior can't be tested without one,
+  inline the code and accept the coverage gap, or test through the real entry point.
+* **Keep tests that guard wiring the change touched,** when they drive the real entry point without
+  external services (e.g., a client constructor that must install a credentials provider). These
+  are the exception, not the default.
+* **Remove redundant assertions.** If one test already covers a case, don't assert it again in
+  another.
+
+Every test that passes these criteria must still satisfy the
+[Coding-agent driven test case writing](#coding-agent-driven-test-case-writing) rules: it must fail
+when the behavior it covers is deliberately broken.
+
+## Test names
+
+Don't prefix a test name with `test_`: the `#[test]` attribute already marks it as a test. Name it
+with a natural description of what it covers -- the subject, the scenario, and the expected outcome:
+
+* `cancel_job_returns_job_not_found_if_not_exist`
+* `concurrent_advance_converges_to_max`
+* `invalid_zstd_bytes_are_rejected`
+
 ## No `unwrap` in tests
 
 Use `expect("descriptive message")` even in test code. This rule applies everywhere, including tests.
@@ -399,7 +604,7 @@ Use `expect("descriptive message")` even in test code. This rule applies everywh
 
 ```rust
 #[tokio::test]
-async fn test_something() -> anyhow::Result<()> {
+async fn do_something_returns_expected_value() -> anyhow::Result<()> {
     let result = do_something().await?;
     assert_eq!(result, expected);
     Ok(())
@@ -411,6 +616,33 @@ async fn test_something() -> anyhow::Result<()> {
 Avoid `tokio::time::pause()` when the implementation uses `select!` in long-running loops. Time
 simulation only guarantees ordering for `sleep` calls and does not reliably control `select!`
 behavior. Use real-time testing with appropriate timeouts instead.
+
+## Panic in test helpers when the failure means the test is wrong
+
+A test *function* returns `anyhow::Result`. A test *helper* should panic when the failure it hits
+can only mean the test is misusing it -- registering the same entity twice, seeding a fixture that
+is already seeded. Those are authoring bugs, not outcomes under test, and returning `Result` for
+them spreads `?` across every call site for an error no test should ever handle.
+
+Reserve `Result` in a helper for a failure that is a legitimate outcome of what is being tested.
+
+## Test data and configuration
+
+* A struct-shaped input is one base constant plus per-test overrides, not a set of constants and a
+  factory function:
+
+  ```rust
+  const BASE_CONFIG: Config = Config { /* every field */ };
+
+  let config = Config { dispatch_queue_capacity: nonzero(256), ..BASE_CONFIG };
+  ```
+
+  Call sites then name the field they vary instead of passing positional arguments, and adding a
+  field touches one line rather than every factory signature and its callers.
+* Scope a constant to the narrowest place that uses it. A constant read by a single test moves into
+  that test rather than sitting at module level.
+* Derive an expectation from the same constant that configured the input, for example
+  `BASE_CONFIG.ready_task_capacity.get() - num_buffered`, so that the two cannot drift apart.
 
 ## Use mock/noop states for unit tests
 
@@ -443,6 +675,27 @@ assert!(option.is_some());
 ```
 
 Since if they fail, they're just `&[]` and `None`.
+
+# Coding-agent driven test case writing
+
+A coding agent can produce a large, green test suite that demonstrates very little. These rules are
+about proving that a test does what it claims.
+
+* **Passing tests are not coverage.** Before claiming a behaviour is covered, break it deliberately
+  -- delete the guard, invert the condition, drop the bookkeeping -- and re-run. If nothing fails,
+  the behaviour is untested no matter how many tests exist. Do this for the behaviours a change is
+  actually about, and report the result rather than the test count.
+* **Validate a new test against the specific defect it exists to catch.** Apply that defect, confirm
+  *that* test fails, then revert it and confirm the suite passes. A test can pass with the bug
+  applied when a second layer of defence masks it, and such a test is indistinguishable from a real
+  one until you check.
+* **Prefer driving the real entry point.** A helper that seeds internal state skips the code the
+  test was meant to exercise. Some tests need that shortcut to stay readable, but know how many of
+  yours take it: a suite where most tests write state directly covers far less than its size
+  suggests.
+* **Do not test what the type system or the protocol makes unreachable.** Such a test pins an
+  exhaustiveness arm rather than a behaviour, and misleads the next reader into thinking the case
+  can occur. If the case is genuinely impossible, say so where the arm is written instead.
 
 # SQL and Database Patterns
 

@@ -134,6 +134,15 @@ fn submit(ids: Vec<u64>) {
 }
 ```
 
+### Consume `self` when the value mustn't be used afterwards
+
+Flag a `&mut self` method after which the value is dead -- it finishes, commits, cancels, disarms,
+or sends it -- especially one guarded by an "already done" flag, an `Option` checked at the start,
+or a docstring saying "call at most once". Ask for it to take `self` instead, so the compiler
+enforces it. If the type implements `Drop`, the state `Drop` needs stays in an `Option` that the
+consuming method takes. Flag `std::mem::forget(self)` used to skip `Drop`: it leaks whatever the
+value owns.
+
 ### Conversely: don't take ownership when a reference suffices
 
 If a helper only reads from its argument and the caller still needs the value, take `&T` instead of
@@ -308,18 +317,34 @@ contract documents the parameter semantics).
 Any function with type parameters must have a `# Type Parameters` section listing each one. Easy to
 forget after refactoring a function from `pub fn new(...)` to `pub fn create<T1, T2>(...)`.
 
-### `Forwards [\`func\`]` must name the exact function
+### Checking `# Errors`
 
-* The named function must be the actual call site reached via `?`, not a generic placeholder
-  ("the relevant job-state guard errors", "sqlx errors").
-* Don't use `Forwards [\`Error::Variant\`]` for errors this function constructs and returns
-  directly. Use `* [\`Error::Variant\`] if <condition>.` for direct errors; reserve `Forwards` for
-  errors propagated via `?`.
-* When a function is refactored to delegate to helpers, rewrite `# Errors` to forward each helper
-  (e.g., `Forwards [\`Self::create_regular_task_instance\`]'s return values on failure.`) instead
-  of re-listing every leaf error.
-* Watch for placeholder names left over from a refactor (e.g., `Self::run_gc_cycle_at_claude_version`
-  when the function is `run_gc_cycle_at`). These are signs of incomplete cleanup.
+`yscope-linter`'s `errors-doc` and `errors-doc-opaque` rules check the `# Errors` format of
+`coding-style.md`. The linter is still being stabilized, so validate it by hand:
+
+1. **Trace both directions against the fn body.** Check each bullet against the code that produces
+   it, and each `?`, `Err(..)`, `return` and closure exit against a bullet. Report any disagreement
+   with the linter in either direction (a missing or stale bullet that it didn't report, or a
+   finding that the code doesn't support), and say which side is right. A wrong linter verdict also
+   warrants an issue on [y-scope/yscope-linter](https://github.com/y-scope/yscope-linter/issues).
+2. **Check what the linter can't:**
+   * conditions (`if ..`) that are still true;
+   * claims in free text, which the linter doesn't read;
+   * the reason of each `allow(errors-doc-opaque)` and `allow(errors-doc)`, and whether it's still
+     needed;
+   * the `# Errors` sections of fns whose return type the linter skips, such as `Option`, an alias
+     that doesn't end with `Result`, or `Poll`.
+3. **Spend more time where the linter is weakest:**
+   * `select!` arms, macros, `timeout(..)` / `block_on(..)` and spawned tasks;
+   * closures passed to calls, and mappers with several results;
+   * anyhow `.context(..)` on `Option` chains;
+   * builders from another file.
+4. **Name the linter version** (commit or tag) that the review ran with.
+5. **Watch for refactor leftovers.** When a fn is refactored to delegate to helpers, its `# Errors`
+   should forward each helper (``* [`Self::create_regular_task_instance`]'s errors.``) instead of
+   re-listing their leaf errors. Placeholder names left over from a refactor (such as
+   `Self::run_gc_cycle_at_claude_version` when the fn is `run_gc_cycle_at`) are signs of incomplete
+   cleanup.
 
 ### Stale docstring sections
 
@@ -339,6 +364,12 @@ when they explain *why* (e.g., a corner case the code is intentionally toleratin
 
 ## Testing Conventions
 
+### Test names describe the coverage
+
+Flag a test name with a `test_` prefix. The name should be a natural description of what the test
+covers -- the subject, the scenario, and the expected outcome -- e.g.
+`cancel_job_returns_job_not_found_if_not_exist`, not `test_cancel_job_not_found`.
+
 ### No `unwrap` in tests
 
 Use `expect("descriptive message")` even in test code.
@@ -347,7 +378,7 @@ Use `expect("descriptive message")` even in test code.
 
 ```rust
 #[tokio::test]
-async fn test_something() -> anyhow::Result<()> {
+async fn do_something_returns_expected_value() -> anyhow::Result<()> {
     let result = do_something().await?;
     assert_eq!(result, expected);
     Ok(())
@@ -363,6 +394,27 @@ background-loop cycles, recovery paths, terminal cleanup -- and cover each one.
 If you can't probe the internal state needed to assert these behaviors, that itself is a signal the
 component needs a test-only accessor or a different architecture; raise it in review rather than
 shipping with thin coverage.
+
+### Flag tests that don't test the code's own logic
+
+Apply `coding-style.md` § What deserves a unit test to every test the PR adds. Ask for removal of
+tests that:
+
+* only re-check derived or declarative behavior: `serde` field names and round-trips,
+  `rename`/`tag` strings, unknown-tag or missing-field rejection, or what an attribute such as
+  `skip_serializing_if` already documents;
+* exercise a third-party library rather than the decision the code makes before calling it;
+* repeat a type's custom behavior (e.g., a newtype's validation on deserialization) for every
+  struct that embeds the type, instead of testing it once in the type's own module;
+* assert a case that another test already covers.
+
+When a removed test was the only explanation for a non-obvious attribute or choice, ask for a short
+*why* comment in its place.
+
+Also flag test-only seams in production code: extra parameters or private `*_with_config` variants
+that exist only so a test can inject state. Ask for the code to be inlined, or for the behavior to
+be tested through the real entry point. This doesn't cover the test-only accessor discussed above,
+which is a design question to raise in review.
 
 ### Don't sprawl into unrelated test infra
 
@@ -466,10 +518,15 @@ to. The following are some guidelines:
    * `# Returns` present for any non-`()` / non-`Result<()>` return? (Short description may be
      omitted for trivial functions, but `# Returns` should remain.)
    * `Errors`, `Panics` sections present where applicable?
+   * `# Panics` lists only the function's own panics, never a callee's (no
+     `Panics if [\`func\`] panics.`)?
+   * Tuple returns documented as "A tuple containing:" followed by one bullet per element, not as
+     a `(name, name)` pattern?
    * Boolean returns worded as "Whether ... on success."?
    * No `# Parameters` outside trait declarations?
    * `# Type Parameters` present whenever type parameters exist?
-   * `Forwards [\`func\`]` names the exact function (not generic prose); not used for direct errors?
+   * `# Errors` in the `coding-style.md` format, and checked by hand against the body as
+     "Checking `# Errors`" asks, not only by the linter?
    * No stale references to deleted methods or placeholder names?
    * Blank line before every `///` block?
 3. **Error handling**: No `unwrap`? `expect` messages descriptive? No silently-swallowed `Err` arms?
@@ -481,7 +538,8 @@ to. The following are some guidelines:
    `impl<...>`?
 6. **Naming consistency**: When a type was renamed in this PR, are all variables/fields/parameters
    named after the old type also renamed? No `Any_` prefix on type-erased enums? No
-   data-structure-type words in identifiers (`dead_workers`, not `dead_worker_set`)?
+   data-structure-type words in identifiers (`dead_workers`, not `dead_worker_set`)? Test names
+   describe the coverage, with no `test_` prefix?
 7. **Trait surface**: Each trait method actually invoked by the consuming layer? No methods exposed
    only for internal helpers?
 8. **Config mirroring**: Python source documented? Defaults in sync?
@@ -494,6 +552,10 @@ to. The following are some guidelines:
 13. **Constants scoping**: SQL query constants local to methods that use them? Not unnecessarily
     module-level?
 14. **Test coverage**: Stand-alone components covered for all basic behaviors, not just the happy
-    path? Unrelated test infra left alone?
+    path? Unrelated test infra left alone? Does every new test cover the code's own logic, rather
+    than derived, `serde`, or third-party behavior? Is each behavior tested once, in the module that
+    defines it, without test-only seams in production code?
 15. **Formatting**: Blank line before docstring blocks? Use `import` at function scope when the
     import is local to one function?
+16. **Struct shape**: No tuple structs, including single-field newtypes? Every field named after
+    its type?
