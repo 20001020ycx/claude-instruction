@@ -4,13 +4,22 @@ How to compose the `# Validation performed` section of a PR description. Referen
 
 ## Core principle
 
-The section is **evidence, not narrative**. Write it as numbered steps of `command → Expected: <literal output>`.
+The section is **evidence, not narrative**. For each claim, ask what result would distinguish a
+working change from a plausible broken one. Use `command → Expected: <literal output>` for checks
+that need demonstrating. A short, fully CI-covered change may need only a sentence.
+
+For example, equal row counts show that two scans returned the same number of rows. If the change
+also remaps columns, a reader that swaps two values would still pass. Show a query with distinct
+values in a known column order, or narrow the claim to row counts.
 
 ## Calibrate the section to the change
 
 Match the evidence to what the change can actually break. Four tiers, all seen in the merged PRs:
 
-- **Trivial / fully CI-covered** (metadata bumps, scaffolding, doc-only). One or two sentences naming the change class and the CI gate that already guards it — do not stage a manual run. E.g. "No manual validation was performed. The change is metadata-only; the `spider-helm` `ct lint` job validates the version bump on every PR" (#452); "Doc-only change, no validation performed" (#2457); "`task docs:site` builds with no warnings" (#2493); "Added a unit test covering both scenarios; all CI passes" (#397).
+- **Trivial / fully CI-covered.** If no validation was performed, say so and explain why. For
+  example, [connector #117](https://github.com/y-scope/clp-plugin-presto-connector/pull/117) says:
+  “None; the change only edits the single `CODEOWNERS` rule.” If CI covers the change, name the
+  check. Link the run when its result is the evidence. Don't repeat routine checks manually.
 - **Render-only** (a chart/template change that must not alter output). Lead with a render-equivalence check — `helm template` byte-identical before and after (#2510 step 1, #2492 step 1, #420) — then show only the deltas the change is meant to produce.
 - **Fix** (show the failure, then the fix). Reproduce the broken state (error text / failing row), then the same run passing after the change; the contrast *is* the proof (#2434 before/after `compression_jobs` row; #386 before/after CI-run links).
 - **Feature / integration** (the full treatment this guide describes). Environment-as-facts, the configuration under review, and a command→output evidence chain named after the claim it proves (#2418, #2479, #485).
@@ -33,7 +42,10 @@ The PR section is for the **reviewer** to audit the integration/configuration un
 
 ## Structure
 
-- `# Validation performed` heading, then a one- or two-sentence scope statement (e.g., what is inert by default, what the checks cover).
+For a single check, put the command and result directly under `# Validation performed`. For several
+independent concerns, group the evidence so reviewers can find the check for each claim:
+
+- Start with one or two sentences stating what the checks cover.
 - A `> [!IMPORTANT]` callout only if the PR is blocked or CI is expectedly red: state what it's blocked on, why CI fails, and the exact unblock condition.
 - `## N. <check group>` subsections, one per concern. Name an E2E section after the claim it proves ("E2E: compression job submitted in k8s lands in Spider storage"), not the mechanism.
 - Within a group: numbered steps starting at 0 (environment setup) or 1. Each step is a short imperative sentence, a fenced code block with the exact command(s), then `Expected:` followed by the literal output (fenced if multi-line, inline if short).
@@ -42,7 +54,12 @@ The PR section is for the **reviewer** to audit the integration/configuration un
 
 ### Reproducibility
 
-- **Provenance first.** If a check runs on infrastructure, step 0 states where it came from: cluster creation command with tool versions (`kind create cluster --name X  # kind v0.24.0, k8s v1.31.0`), image build/load commands, fixture seeding. A reader must never wonder "when did you start the cluster?"
+- **Omit routine setup.** If the normal test command works as documented, skip the build steps and
+  local shortcuts. Explain any setup changes needed to reproduce the check. Always disclose test
+  stand-ins as described under [Honesty](#honesty).
+- **Describe the behavior under test in the reader's terms.** For example, "the records contain a
+  `timestamp` field, but the table has no `timestamp` column" explains why the test matters without
+  introducing the test framework's file names or internal column names.
 - **Commands are copy-pasteable** — full paths and flags, nothing elided inside a command. Placeholders only for values the reader must supply, marked with angle brackets (`<dev tag>`, `<pass>`).
 - **Expected output is literal.** Paste the real lines (trim noise). For count/query checks, put the expected value inline as a comment: `grep -c 'pattern'   # -> 6`.
 
@@ -54,6 +71,9 @@ The PR section is for the **reviewer** to audit the integration/configuration un
 
 ### Honesty
 
+- **Report only completed checks as evidence.** For a draft with pending work, say what was verified
+  and what remains unverified. A CI status is not a before/after result. Never pass off an inferred
+  result as observed output or mark unfinished validation complete.
 - **Disclose non-production stand-ins in a `> [!NOTE]`**: dev-branch images, in-cluster MinIO instead of S3, mock endpoints — say what was substituted and why the substitution is faithful.
 - **If a real dependency doesn't exist yet**, validate against a stand-in built the same way the real one will be, label it as such, and state what re-validation happens when the real one lands ("once X publishes, the identical flow runs against the real URL").
 - **Expected failures are part of validation.** If CI is red by design, say so in the `> [!IMPORTANT]` callout. Never let a reviewer discover an expected failure themselves.

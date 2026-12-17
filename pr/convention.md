@@ -68,11 +68,25 @@ Anti-patterns (seen in the wild; do not imitate): `WIP: ...` prefixes, branch-na
 
 ## PR descriptions
 
+For YScope PRs, use the [CLP template][clp-template] unless the user specifies otherwise. For
+`clp-plugin-presto-connector`, this **replaces** the connector's template. Do not combine the two
+checklists or keep the connector's separate breaking changes section.
+
+1. `# Description` — follow the [description guide](description.md). Explain breaking changes and
+   migration here, not in a standalone `# Breaking changes` section.
+2. `# Checklist` — use CLP's three items: contribution guidelines, breaking status reflected in the
+   title, and documentation. Check an item only when satisfied.
+3. `# Validation performed` — follow the [validation guide](validation-section-style.md).
+
+Keep the template's HTML comments and link definitions. When editing an existing PR, fetch the live
+body first. Preserve unrelated author edits and bot-managed sections.
+
 The PR description is typed into GitHub's web form, **not** a `.md` file in the repo — so the markdownlint MD013 `line_length: 100` rule does **not** apply. Do not hard-wrap description prose at 100 characters.
 
 - Write each paragraph as one continuous line (or one line per sentence) and let GitHub's markdown renderer wrap it to the reader's viewport.
 - Reserve line breaks for actual markdown structure — separate paragraphs, list items, headings, and fenced code blocks — where the break changes how the text renders.
 - The goal is text that **breaks naturally in the rendered PR markdown**, not text that fits an 80/100-char ruler in the source.
 
+[clp-template]: https://github.com/y-scope/clp/blob/main/.github/PULL_REQUEST_TEMPLATE.md
 [commit-types]: https://github.com/commitizen/conventional-commit-types/blob/master/index.json
 [conventional-commits]: https://www.conventionalcommits.org
