@@ -43,6 +43,13 @@ reader might otherwise expect more from the PR.
 
 ## Establish the motivation from the reader's perspective
 
+**Say why the change matters, then stop.** Name who benefits and what gets easier. If the benefit
+is less maintenance, describe the work that goes away. Don't add a hypothetical failure to make
+the case sound stronger. Prefer everyday language when a technical term adds nothing.
+
+For example, “With an IAM role, the AWS SDK refreshes credentials automatically, so administrators
+no longer have to update each worker's configuration when the keys change.”
+
 Give the reviewer the shortest accurate explanation of the problem, not the history of how you
 investigated it. For a non-obvious change, let each paragraph answer the question raised by the
 previous one:
@@ -121,6 +128,8 @@ When the change defines behavior across cases, list them as a tight bullet matri
 
 Read the description on its own, without the diff or conversation. What would you want to know next
 after each paragraph? Move an explanation earlier if the reader needs it to understand the example.
+For each detail, ask “What should the reader conclude from this?” If the answer is clearer in your
+notes than in the PR, put it in the PR. If the example already makes the point, let it stand.
 Cut a sentence if removing it changes nothing about what the reviewer understands, checks, or does.
 
 When incorporating feedback, revise the affected passage as a whole rather than appending one
